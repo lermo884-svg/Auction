@@ -46,7 +46,7 @@ function boc(ben,min,max,step,ext,dur,qid){
  const out=[0xb5,0xee,0x9c,0x72,0x01,0x01,2,1,0,all.length,0,...all];
  return btoa(String.fromCharCode(...out)).replace(/\+/g,'-').replace(/\//g,'_')}
 const $=id=>document.getElementById(id);
-const ui=new TON_CONNECT_UI.TonConnectUI({manifestUrl:'https://lermo884-svg.github.io/auction/tonconnect-manifest.json',buttonRootId:'tc'});
+const ui=new TON_CONNECT_UI.TonConnectUI({manifestUrl:'https://lermo884-svg.github.io/Auction/tonconnect-manifest.json',buttonRootId:'tc'});
 $('make').onclick=async()=>{$('err').textContent='';$('sum').hidden=true;try{
  const acc=ui.account;if(!acc){await ui.openModal();return}
  if(acc.chain!=='-239')throw'Подключите кошелёк основной сети';
