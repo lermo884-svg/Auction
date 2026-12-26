@@ -1,0 +1,63 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Часовой аукцион</title>
+<style>
+:root{--bg:#f6f7f9;--fg:#15181d;--card:#fff;--line:#d5d9e0;--mut:#626a75;--acc:#0a6fd0}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#111418;--fg:#eceef1;--card:#1a1e24;--line:#343a43;--mut:#9aa3ae;--acc:#4ba3f5}}
+:root[data-theme=dark]{--bg:#111418;--fg:#eceef1;--card:#1a1e24;--line:#343a43;--mut:#9aa3ae;--acc:#4ba3f5}
+body{background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif;margin:0;padding:16px}
+main{max-width:480px;margin:auto}h1{font-size:22px;margin:0 0 4px}p{color:var(--mut);margin:4px 0 12px}
+label{display:block;margin:12px 0 4px;font-size:14px}
+input,select,textarea,button,a.go{box-sizing:border-box;width:100%;font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
+button,a.go{background:var(--acc);border-color:var(--acc);color:#fff;margin-top:16px;display:block;text-align:center;text-decoration:none;cursor:pointer}
+#err{color:#d9443f;margin-top:10px}#tc{display:flex;justify-content:center;margin:8px 0}pre{white-space:pre-wrap;word-break:break-all;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;font:14px/1.5 system-ui}
+</style></head><body><main>
+<h1>Часовой аукцион</h1><p>Только для коллекционного (NFT) юзернейма на вашем кошельке. Сид-фраза не нужна.</p>
+<div id="tc"></div>
+<label for="nft">Адрес NFT юзернейма</label><input id="nft" value="EQCaZmzkMkeSxQ4WQLFvKo17jWNE_pGeVmvtWLTZfFZ32M24">
+
+<label for="min">Минимальная ставка, TON (не меньше 2)</label><input id="min" inputmode="decimal" value="225">
+<label for="max">Купить сразу, TON (0 = выключено)</label><input id="max" inputmode="decimal" value="0">
+<label for="step">Шаг ставки, %</label><input id="step" inputmode="numeric" value="5">
+<label for="dur">Длительность</label><select id="dur"><option value="3600">1 час</option><option value="7200">2 часа</option><option value="21600">6 часов</option><option value="86400">24 часа</option></select>
+<label for="ext">Продление при поздней ставке, минут</label><input id="ext" inputmode="numeric" value="5">
+<button id="make">Запустить аукцион</button><div id="err" role="alert"></div>
+<pre id="sum" hidden></pre>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@tonconnect/ui@2.4.4/dist/tonconnect-ui.min.js"></script>
+<script>
+function crc16(b){let c=0;for(const x of b){c^=x<<8;for(let i=0;i<8;i++)c=(c&0x8000?(c<<1)^0x1021:c<<1)&0xffff}return c}
+function addr(s,name){s=s.trim();let m=s.match(/^0:([0-9a-fA-F]{64})$/);if(m)return m[1].match(/../g).map(h=>parseInt(h,16));
+ if(!/^[A-Za-z0-9+\/_-]{48}$/.test(s))throw name+': неверный адрес';
+ const b=[...atob(s.replace(/-/g,'+').replace(/_/g,'/'))].map(c=>c.charCodeAt(0));
+ if(crc16(b.slice(0,34))!==(b[34]<<8|b[35]))throw name+': ошибка в адресе, скопируйте ещё раз';
+ if((b[0]!==0x11&&b[0]!==0x51)||b[1]!==0)throw name+': нужен адрес основной сети';
+ return b.slice(2,34)}
+function friendly(h){const b=[0x11,0,...h],c=crc16(b);b.push(c>>8,c&255);return btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_')}
+function nano(s,name){s=s.trim().replace(',','.');if(!/^\d{1,9}(\.\d{1,9})?$/.test(s))throw name+': введите число';
+ const [a,f='']=s.split('.');return BigInt(a)*1000000000n+BigInt(f.padEnd(9,'0'))}
+function int(s,name,lo,hi){const n=Number(s);if(!/^\d+$/.test(s.trim())||n<lo||n>hi)throw name+': от '+lo+' до '+hi;return n}
+const bits=(v,n)=>BigInt(v).toString(2).padStart(n,'0');
+function coins(v){if(!v)return'0000';let h=v.toString(16);if(h.length%2)h='0'+h;return bits(h.length/2,4)+bits(v,h.length*4)}
+function cell(b,refs){const d=[refs.length,Math.floor(b.length/8)+Math.ceil(b.length/8)];if(b.length%8){b+='1';while(b.length%8)b+='0'}
+ for(let i=0;i<b.length;i+=8)d.push(parseInt(b.substr(i,8),2));return d.concat(refs)}
+function boc(ben,min,max,step,ext,dur,qid){
+ const cfg=cell('100'+bits(0,8)+ben.map(x=>bits(x,8)).join('')+coins(min)+coins(max)+bits(step,8)+bits(ext,32)+bits(dur,32),[]);
+ const root=cell(bits(0x487a8e81,32)+bits(qid,64),[1]);
+ const all=root.concat(cfg);
+ const out=[0xb5,0xee,0x9c,0x72,0x01,0x01,2,1,0,all.length,0,...all];
+ return btoa(String.fromCharCode(...out)).replace(/\+/g,'-').replace(/\//g,'_')}
+const $=id=>document.getElementById(id);
+const ui=new TON_CONNECT_UI.TonConnectUI({manifestUrl:'https://lermo884-svg.github.io/auction/tonconnect-manifest.json',buttonRootId:'tc'});
+$('make').onclick=async()=>{$('err').textContent='';$('sum').hidden=true;try{
+ const acc=ui.account;if(!acc){await ui.openModal();return}
+ if(acc.chain!=='-239')throw'Подключите кошелёк основной сети';
+ const nft=addr($('nft').value,'NFT'),ben=addr(acc.address,'Кошелёк');
+ if(nft.join()===ben.join())throw'Вы вставили адрес кошелька вместо адреса NFT';
+ const min=nano($('min').value,'Мин. ставка'),max=nano($('max').value,'Купить сразу');
+ if(min<2000000000n)throw'Минимальная ставка не меньше 2 TON';
+ if(max&&max<min)throw'«Купить сразу» не может быть меньше минимальной ставки';
+ const step=int($('step').value,'Шаг',1,255),ext=int($('ext').value,'Продление',0,10080),dur=Number($('dur').value);
+ const payload=boc(ben,min,max,step,ext*60,dur,Date.now()).replace(/-/g,'+').replace(/_/g,'/');
+ await ui.sendTransaction({validUntil:Math.floor(Date.now()/1000)+300,network:'-239',from:acc.address,messages:[{address:friendly(nft),amount:'100000000',payload}]});
+ $('sum').textContent='Отправлено. Через минуту обновите страницу ника на Fragment: должен появиться таймер аукциона.';$('sum').hidden=false;
+}catch(e){$('err').textContent=typeof e==='string'?e:'Не отправлено: '+(e&&e.message||e)}};
+</script></body></html>
